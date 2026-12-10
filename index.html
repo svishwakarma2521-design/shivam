@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real Snake Game</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#101b14;
+ color:white;
+ font-family:Arial;
+ text-align:center;
+}
+h2{color:#62ff80}
+canvas{
+ width:96%;
+ max-width:600px;
+ background:#193c25;
+ border:3px solid #55e879;
+ border-radius:12px;
+ touch-action:none;
+}
+.score{font-size:23px;margin:12px}
+button{
+ background:#20a94b;
+ color:white;
+ border:0;
+ border-radius:12px;
+ padding:14px;
+ margin:5px;
+ font-size:20px;
+ cursor:pointer;
+}
+.controls{
+ display:grid;
+ grid-template-columns:65px 65px 65px;
+ justify-content:center;
+ gap:5px;
+}
+</style>
+</head>
+<body>
+
+<h2>🐍 REAL SNAKE GAME</h2>
+<div class="score">
+ SCORE: <span id="score">0</span>
+</div>
+
+<canvas id="game" width="600" height="600"></canvas>
+
+<br>
+<button onclick="restart()">RESTART</button>
+
+<div class="controls">
+ <span></span>
+ <button onclick="turn(-Math.PI/2)">⬆️</button>
+ <span></span>
+ <button onclick="turn(Math.PI)">⬅️</button>
+ <button onclick="turn(Math.PI/2)">⬇️</button>
+ <button onclick="turn(0)">➡️</button>
+</div>
+
+<p>बटन दबाकर या स्क्रीन पर स्वाइप करके चलाएँ।</p>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = 600, H = 600;
+
+let x, y, angle, targetAngle;
+let trail, length, food, score, over;
+let last = 0;
+let rafId = null;
+
+const speed = 145;
+
+function mod(n, m) {
+ return ((n % m) + m) % m;
+}
+
+function randomFood() {
+ const pad = 24;
+ food = {
+  x: pad + Math.random() * (W - pad * 2),
+  y: pad + Math.random() * (H - pad * 2)
+ };
+}
+
+function restart() {
+ if (rafId !== null) {
+  cancelAnimationFrame(rafId);
+  rafId = null;
+ }
+
+ x = 220;
+ y = 300;
+ angle = 0;
+ targetAngle = 0;
+ length = 90;
+ score = 0;
+ over = false;
+ last = 0;
+
+ trail = [];
+ for (let d = 0; d <= length + 40; d += 5) {
+  trail.push({
+   x: x - Math.cos(angle) * d,
+   y: y - Math.sin(angle) * d
+  });
+ }
+
+ document.getElementById("score").textContent = score;
+ randomFood();
+ rafId = requestAnimationFrame(loop);
+}
+
+function turn(a) {
+ let diff = Math.atan2(
+  Math.sin(a - angle),
+  Math.cos(a - angle)
+ );
+ if (Math.abs(diff) < 2.5) targetAngle = a;
+}
+
+document.addEventListener("keydown", e => {
+ const keys = {
+  ArrowUp: -Math.PI / 2,
+  ArrowDown: Math.PI / 2,
+  ArrowLeft: Math.PI,
+  ArrowRight: 0,
+  w: -Math.PI / 2,
+  s: Math.PI / 2,
+  a: Math.PI,
+  d: 0
+ };
+ if (keys[e.key] !== undefined) {
+  e.preventDefault();
+  turn(keys[e.key]);
+ }
+});
+
+let start = null;
+
+canvas.addEventListener("touchstart", e => {
+ let t = e.touches[0];
+ start = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+
+canvas.addEventListener("touchend", e => {
+ if (!start) return;
+ let t = e.changedTouches[0];
+ let dx = t.clientX - start.x;
+ let dy = t.clientY - start.y;
+ if (Math.max(Math.abs(dx), Math.abs(dy)) > 20) {
+  if (Math.abs(dx) > Math.abs(dy))
+   turn(dx > 0 ? 0 : Math.PI);
+  else
+   turn(dy > 0 ? Math.PI / 2 : -Math.PI / 2);
+ }
+ start = null;
+}, { passive: true });
+
+function getPoint(d) {
+ if (!trail || trail.length === 0) return null;
+ if (d <= 0) return { x: trail[0].x, y: trail[0].y };
+
+ let total = 0;
+ for (let i = 1; i < trail.length; i++) {
+  let a = trail[i - 1], b = trail[i];
+  let dx = b.x - a.x, dy = b.y - a.y;
+  let dist = Math.hypot(dx, dy);
+  if (dist > 0 && total + dist >= d) {
+   let t = (d - total) / dist;
+   return { x: a.x + dx * t, y: a.y + dy * t };
+  }
+  total += dist;
+ }
+ return null;
+}
+
+function update(dt) {
+ let diff = Math.atan2(
+  Math.sin(targetAngle - angle),
+  Math.cos(targetAngle - angle)
+ );
+ angle += Math.max(-4 * dt, Math.min(4 * dt, diff));
+
+ x += Math.cos(angle) * speed * dt;
+ y += Math.sin(angle) * speed * dt;
+
+ trail.unshift({ x, y });
+
+ let total = 0, keep = 1;
+ for (; keep < trail.length; keep++) {
+  total += Math.hypot(
+   trail[keep - 1].x - trail[keep].x,
+   trail[keep - 1].y - trail[keep].y
+  );
+  if (total > length + 50) break;
+ }
+ trail.length = keep;
+
+ let fx = Math.abs(mod(x, W) - food.x);
+ let fy = Math.abs(mod(y, H) - food.y);
+ fx = Math.min(fx, W - fx);
+ fy = Math.min(fy, H - fy);
+
+ if (Math.hypot(fx, fy) < 19) {
+  score += 10;
+  length += 30;
+  document.getElementById("score").textContent = score;
+  randomFood();
+ }
+
+ for (let d = 32; d < length - 8; d += 9) {
+  let p = getPoint(d);
+  if (!p) continue;
+  let dx = Math.abs(mod(x, W) - mod(p.x, W));
+  let dy = Math.abs(mod(y, H) - mod(p.y, H));
+  dx = Math.min(dx, W - dx);
+  dy = Math.min(dy, H - dy);
+  if (Math.hypot(dx, dy) < 12) {
+   over = true;
+   break;
+  }
+ }
+}
+
+function draw() {
+ ctx.clearRect(0, 0, W, H);
+ ctx.fillStyle = "#193c25";
+ ctx.fillRect(0, 0, W, H);
+
+ ctx.strokeStyle = "rgba(255,255,255,.05)";
+ for (let i = 0; i < W; i += 40) {
+  ctx.beginPath();
+  ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke();
+ }
+
+ ctx.fillStyle = "#ff3939";
+ ctx.shadowColor = "red";
+ ctx.shadowBlur = 15;
+ ctx.beginPath();
+ ctx.arc(food.x, food.y, 11, 0, Math.PI * 2);
+ ctx.fill();
+ ctx.shadowBlur = 0;
+
+ for (let d = length; d >= 0; d -= 4) {
+  let p = getPoint(d);
+  if (!p) continue;
+  let px = mod(p.x, W), py = mod(p.y, H);
+  let r = Math.max(3, 9 * (1 - 0.2 * d / length));
+  let g = ctx.createRadialGradient(px - 3, py - 3, 1, px, py, r);
+  g.addColorStop(0, "#b9ff91");
+  g.addColorStop(1, "#087b31");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.fill();
+ }
+
+ let hx = mod(x, W), hy = mod(y, H);
+ ctx.fillStyle = "#56f477";
+ ctx.beginPath();
+ ctx.arc(hx, hy, 12, 0, Math.PI * 2);
+ ctx.fill();
+
+ for (let s of [-1, 1]) {
+  let ex = hx + Math.cos(angle + s * 0.55) * 7;
+  let ey = hy + Math.sin(angle + s * 0.55) * 7;
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+  ctx.fill();
+ }
+
+ if (over) {
+  ctx.fillStyle = "rgba(0,0,0,.8)";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "white";
+  ctx.font = "bold 40px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("GAME OVER", W / 2, H / 2);
+  ctx.font = "20px Arial";
+  ctx.fillText("RESTART दबाएँ", W / 2, H / 2 + 40);
+ }
+}
+
+function loop(time) {
+ if (over) {
+  draw();
+  return;
+ }
+ if (!last) last = time;
+ let dt = Math.min((time - last) / 1000, 0.04);
+ last = time;
+ update(dt);
+ draw();
+ rafId = requestAnimationFrame(loop);
+}
+
+restart();
+</script>
+</body>
+</html>
